@@ -4,4 +4,6 @@ coverage
 bundle.html
 .parcel-cache
 .playwright-mcp
+.dev.vars
+.wrangler
 *.local

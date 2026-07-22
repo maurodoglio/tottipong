@@ -5,6 +5,6 @@ export default defineConfig({
   base: "/tottipong/",
   plugins: [react()],
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "worker/**/*.test.ts"],
   },
 });

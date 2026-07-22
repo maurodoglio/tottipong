@@ -21,46 +21,70 @@ const initialView = (room: RoomDescriptor): SessionView => ({
 export function useGameSession(room: RoomDescriptor) {
   const [view, setView] = useState<SessionView>(() => initialView(room));
   const [session, setSession] = useState<GameSession | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let nextSession: GameSession;
-
-    try {
-      const transport = createTrysteroTransport(room.roomId);
-      nextSession = new GameSession(room.role, transport);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "This browser cannot create a peer-to-peer connection.";
-      setView({
-        ...initialView(room),
-        connection: "error",
-        error: message,
-      });
-      return;
-    }
-
-    setSession(nextSession);
-    const unsubscribe = nextSession.subscribe(setView);
-    let previousTime = performance.now();
+    let disposed = false;
+    let nextSession: GameSession | null = null;
+    let unsubscribe = () => {};
     let frameId = 0;
 
-    const frame = (currentTime: number) => {
-      nextSession.advance((currentTime - previousTime) / 1_000, currentTime);
-      previousTime = currentTime;
-      frameId = requestAnimationFrame(frame);
+    setView(initialView(room));
+    setSession(null);
+
+    const connect = async () => {
+      try {
+        const transport = await createTrysteroTransport(room.roomId);
+        if (disposed) {
+          await transport.close();
+          return;
+        }
+
+        nextSession = new GameSession(room.role, transport);
+        setSession(nextSession);
+        unsubscribe = nextSession.subscribe(setView);
+        let previousTime = performance.now();
+
+        const frame = (currentTime: number) => {
+          if (!nextSession) {
+            return;
+          }
+          nextSession.advance(
+            (currentTime - previousTime) / 1_000,
+            currentTime,
+          );
+          previousTime = currentTime;
+          frameId = requestAnimationFrame(frame);
+        };
+
+        frameId = requestAnimationFrame(frame);
+      } catch (error) {
+        if (disposed) {
+          return;
+        }
+        const message =
+          error instanceof Error
+            ? error.message
+            : "This browser cannot create a peer-to-peer connection.";
+        setView({
+          ...initialView(room),
+          connection: "error",
+          error: message,
+        });
+      }
     };
 
-    frameId = requestAnimationFrame(frame);
+    void connect();
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(frameId);
       unsubscribe();
-      setSession(null);
-      void nextSession.close();
+      if (nextSession) {
+        void nextSession.close();
+      }
     };
-  }, [room.role, room.roomId]);
+  }, [attempt, room.role, room.roomId]);
 
   const setInput = useCallback(
     (direction: Direction) => session?.setInput(direction),
@@ -70,7 +94,7 @@ export function useGameSession(room: RoomDescriptor) {
     (ready: boolean) => session?.setReady(ready),
     [session],
   );
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
-  return { view, setInput, setReady };
+  return { view, setInput, setReady, retry };
 }
-

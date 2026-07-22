@@ -170,7 +170,7 @@ interface MatchProps {
 }
 
 function Match({ room, onLeave }: MatchProps) {
-  const { view, setInput, setReady } = useGameSession(room);
+  const { view, setInput, setReady, retry } = useGameSession(room);
   const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
   const inputEnabled =
     view.connection === "connected" &&
@@ -343,11 +343,20 @@ function Match({ room, onLeave }: MatchProps) {
                         ? "The room is still open for a new guest."
                         : "Return home and open the invite again to reconnect.")}
                   </p>
-                  {room.role === "guest" && (
-                    <button className="button button-primary" onClick={onLeave}>
-                      Return home
+                  {view.connection === "error" && (
+                    <button className="button button-primary" onClick={retry}>
+                      Retry connection
                     </button>
                   )}
+                  {room.role === "guest" &&
+                    view.connection !== "error" && (
+                      <button
+                        className="button button-primary"
+                        onClick={onLeave}
+                      >
+                        Return home
+                      </button>
+                    )}
                 </div>
               )}
             </div>
