@@ -6,4 +6,5 @@ bundle.html
 .playwright-mcp
 .dev.vars
 .wrangler
+*.tsbuildinfo
 *.local
