@@ -7,7 +7,9 @@ import {
 } from "react";
 import { GameCanvas } from "./components/GameCanvas";
 import { useGameSession } from "./hooks/useGameSession";
+import { useAiGame } from "./hooks/useAiGame";
 import { usePaddleControls } from "./hooks/usePaddleControls";
+import type { AiDifficulty } from "./game/ai";
 import type { Direction } from "./game/types";
 import {
   createInviteUrl,
@@ -42,9 +44,10 @@ function Brand() {
 interface LandingProps {
   onCreateRoom: () => void;
   onJoinRoom: (roomId: string) => void;
+  onPlayVsAi: (difficulty: AiDifficulty) => void;
 }
 
-function Landing({ onCreateRoom, onJoinRoom }: LandingProps) {
+function Landing({ onCreateRoom, onJoinRoom, onPlayVsAi }: LandingProps) {
   const [roomInput, setRoomInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -78,6 +81,20 @@ function Landing({ onCreateRoom, onJoinRoom }: LandingProps) {
               Create a private room
             </button>
             <span className="action-hint">First to 7 wins</span>
+          </div>
+          <div className="solo-actions">
+            <span className="action-hint">Or play vs AI →</span>
+            <div className="difficulty-buttons">
+              {(["easy", "medium", "hard"] as AiDifficulty[]).map((d) => (
+                <button
+                  key={d}
+                  className="button button-secondary"
+                  onClick={() => onPlayVsAi(d)}
+                >
+                  {d.charAt(0).toUpperCase() + d.slice(1)}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -407,10 +424,158 @@ function Match({ room, onLeave }: MatchProps) {
   );
 }
 
+interface SoloMatchProps {
+  difficulty: AiDifficulty;
+  onLeave: () => void;
+}
+
+const difficultyLabel: Record<AiDifficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+};
+
+function SoloMatch({ difficulty, onLeave }: SoloMatchProps) {
+  const { game, setInput, startGame } = useAiGame(difficulty);
+  const inputEnabled =
+    game.phase === "countdown" || game.phase === "playing";
+
+  usePaddleControls(inputEnabled, setInput);
+
+  const pressDirection =
+    (direction: Direction) =>
+    (event: ReactPointerEvent<HTMLButtonElement>) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setInput(direction);
+    };
+
+  const releaseDirection = () => setInput(0);
+
+  const playerWon = game.winner === "left";
+
+  return (
+    <main className="match-shell">
+      <header className="match-header">
+        <Brand />
+        <div className="match-header-actions">
+          <span className="action-hint">
+            vs AI · {difficultyLabel[difficulty]}
+          </span>
+          <button className="text-button" onClick={onLeave}>
+            Leave
+          </button>
+        </div>
+      </header>
+
+      <section className="match-layout">
+        <div className="scoreboard" aria-label="Score">
+          <div className="score is-local">
+            <span className="score-label">YOU</span>
+            <strong>{game.leftScore}</strong>
+          </div>
+          <span className="score-divider">FIRST TO 7</span>
+          <div className="score">
+            <span className="score-label">AI</span>
+            <strong>{game.rightScore}</strong>
+          </div>
+        </div>
+
+        <div className="game-stage card">
+          <GameCanvas state={game} />
+          {game.phase !== "playing" && (
+            <div className="game-overlay">
+              {game.phase === "waiting" && (
+                <div className="overlay-panel">
+                  <p className="section-kicker">
+                    Solo · {difficultyLabel[difficulty]}
+                  </p>
+                  <h2>Ready to serve?</h2>
+                  <p>
+                    You control the left paddle. First to 7 wins.
+                  </p>
+                  <button
+                    className="button button-primary"
+                    onClick={startGame}
+                  >
+                    Start game
+                  </button>
+                </div>
+              )}
+
+              {game.phase === "countdown" && (
+                <div className="countdown" aria-live="polite">
+                  <span>GET READY</span>
+                  <strong>{Math.max(1, Math.ceil(game.countdown))}</strong>
+                </div>
+              )}
+
+              {game.phase === "gameOver" && (
+                <div className="overlay-panel">
+                  <p className="section-kicker">Match complete</p>
+                  <h2>{playerWon ? "You win!" : "AI wins"}</h2>
+                  <p>First to 7. Same difficulty, fresh score.</p>
+                  <button
+                    className="button button-primary"
+                    onClick={startGame}
+                  >
+                    Play again
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="match-toolbar">
+          <div className="controls-box">
+            <div>
+              <span>YOUR PADDLE</span>
+              <p>Use W/S or arrow keys</p>
+            </div>
+            <div className="touch-controls" aria-label="Touch paddle controls">
+              <button
+                disabled={!inputEnabled}
+                onPointerDown={pressDirection(-1)}
+                onPointerUp={releaseDirection}
+                onPointerCancel={releaseDirection}
+                aria-label="Move paddle up"
+              >
+                UP
+              </button>
+              <button
+                disabled={!inputEnabled}
+                onPointerDown={pressDirection(1)}
+                onPointerUp={releaseDirection}
+                onPointerCancel={releaseDirection}
+                aria-label="Move paddle down"
+              >
+                DOWN
+              </button>
+            </div>
+          </div>
+
+          <div className="controls-box">
+            <div>
+              <span>AI DIFFICULTY</span>
+              <p>{difficultyLabel[difficulty]}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer className="match-footer">
+        <span>Single-player mode. No network required.</span>
+        <span>AI difficulty: {difficultyLabel[difficulty]}</span>
+      </footer>
+    </main>
+  );
+}
+
 export default function App() {
   const [room, setRoom] = useState<RoomDescriptor | null>(() =>
     readRoomFromHash(window.location.hash),
   );
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty | null>(null);
 
   useEffect(() => {
     const onHashChange = () => setRoom(readRoomFromHash(window.location.hash));
@@ -436,12 +601,22 @@ export default function App() {
     return <Match room={room} onLeave={leaveRoom} />;
   }
 
+  if (aiDifficulty) {
+    return (
+      <SoloMatch
+        difficulty={aiDifficulty}
+        onLeave={() => setAiDifficulty(null)}
+      />
+    );
+  }
+
   return (
     <Landing
       onCreateRoom={() =>
         enterRoom({ role: "host", roomId: generateRoomId() })
       }
       onJoinRoom={(roomId) => enterRoom({ role: "guest", roomId })}
+      onPlayVsAi={(difficulty) => setAiDifficulty(difficulty)}
     />
   );
 }
