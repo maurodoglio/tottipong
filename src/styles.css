@@ -191,6 +191,20 @@ strong {
   flex-wrap: wrap;
 }
 
+.solo-actions {
+  display: flex;
+  margin-top: 20px;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.difficulty-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .eyebrow {
   margin: 0 0 12px;
   color: var(--cp-accent);
