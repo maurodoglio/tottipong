@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "worker:dev": "wrangler dev --config worker/wrangler.jsonc",
+    "worker:deploy": "wrangler deploy --config worker/wrangler.jsonc",
+    "worker:typecheck": "tsc -p worker/tsconfig.json"
   },
   "dependencies": {
     "react": "19.2.0",
@@ -16,12 +19,13 @@
     "trystero": "0.25.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.3",
     "typescript": "7.0.2",
     "vite": "8.1.4",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "wrangler": "4.70.0"
   }
 }
-

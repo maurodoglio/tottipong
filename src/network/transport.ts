@@ -1,5 +1,6 @@
 import { joinRoom } from "trystero";
 import type { ProtocolMessage } from "./protocol";
+import { loadTurnServers } from "./turn";
 
 type PeerHandler = (peerId: string) => void;
 type MessageHandler = (message: unknown, peerId: string) => void;
@@ -16,6 +17,19 @@ export interface MultiplayerTransport {
 
 const APP_ID = "dev.maurodoglio.tottipong.v1";
 
+export const publicConnectionError = (error: string) => {
+  const normalized = error.toLowerCase();
+  if (
+    normalized.includes("exchanging sdp") ||
+    normalized.includes("ice") ||
+    normalized.includes("turn")
+  ) {
+    return "The network blocked the peer connection and the relay could not be reached. Check your connection and try again.";
+  }
+
+  return "Could not establish the peer-to-peer connection. Try again shortly.";
+};
+
 const subscribe = <T>(handlers: Set<T>, handler: T) => {
   handlers.add(handler);
   return () => handlers.delete(handler);
@@ -23,11 +37,18 @@ const subscribe = <T>(handlers: Set<T>, handler: T) => {
 
 export const createTrysteroTransport = (
   roomId: string,
-): MultiplayerTransport => {
+): Promise<MultiplayerTransport> => {
+  return createTransport(roomId);
+};
+
+const createTransport = async (
+  roomId: string,
+): Promise<MultiplayerTransport> => {
   const messageHandlers = new Set<MessageHandler>();
   const joinHandlers = new Set<PeerHandler>();
   const leaveHandlers = new Set<PeerHandler>();
   const errorHandlers = new Set<ErrorHandler>();
+  const turnConfig = await loadTurnServers();
 
   const room = joinRoom(
     {
@@ -36,11 +57,13 @@ export const createTrysteroTransport = (
       relayConfig: {
         warnOnRelayFailure: false,
       },
+      ...(turnConfig.length > 0 ? { turnConfig } : {}),
     },
     roomId,
     {
       onJoinError: ({ error }) => {
-        errorHandlers.forEach((handler) => handler(error));
+        const message = publicConnectionError(error);
+        errorHandlers.forEach((handler) => handler(message));
       },
     },
   );
@@ -52,9 +75,7 @@ export const createTrysteroTransport = (
       const message: unknown = JSON.parse(payload);
       messageHandlers.forEach((handler) => handler(message, peerId));
     } catch {
-      errorHandlers.forEach((handler) =>
-        handler("Received an invalid message from the peer."),
-      );
+      messageHandlers.forEach((handler) => handler(payload, peerId));
     }
   };
   room.onPeerJoin = (peerId) => {
